@@ -338,7 +338,7 @@
         </div>
         <div class="card-body">
             <div class="code-container">
-                <button class="copy-icon" onclick="copiarCodi()" title="Copiar codi">
+                <button class="copy-icon" onclick="copiarCodi()" title="Copiar codi" aria-label="Copiar codi HTML">
                     <svg id="icon-copy" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                         <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -357,10 +357,18 @@
     </footer>
 </div>
 
-<div class="copy-feedback" id="feedback">✅ Codi copiat al portapapers!</div>
+<div class="copy-feedback" id="feedback" role="status" aria-live="polite">✅ Codi copiat al portapapers!</div>
 
 <script>
+    // Escapa els caràcters especials perquè un nom amb "&" o "<" no trenqui la taula
+    function escapar(text) {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     function generarHTML(nom, carrec, ambit) {
+        nom = escapar(nom.trim());
+        carrec = escapar(carrec.trim());
+        ambit = escapar(ambit);
         return `<table cellpadding="0" cellspacing="0" border="0" width="300" style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#333333;border-collapse:collapse;"><tr><td align="left" style="border-top:2px solid #000000;padding:6px 0 3px 0;"><strong style="font-size:14px;color:#333333;">${nom || 'El teu nom'}</strong></td></tr><tr><td align="left" style="padding:0 0 2px 0;font-size:11px;color:#555555;">${carrec || 'El teu càrrec'}</td></tr><tr><td align="left" style="padding:0 0 2px 0;"><a href="https://agora.xtec.cat/iesconselldecent/" style="font-size:12px;color:#C4A35A;text-decoration:none;">${ambit}</a></td></tr><tr><td align="left" style="padding:0 0 4px 0;font-size:12px;color:#006B5A;font-weight:bold;">934424048</td></tr><tr><td align="left" style="padding:0 0 4px 0;"><img src="https://signatura-centre.github.io/signatura/logo.png" alt="Institut Consell de Cent" width="70" height="35" border="0" style="display:block;"></td></tr><tr><td align="left" style="padding:0;"><table cellpadding="0" cellspacing="0" border="0"><tr><td width="28" align="left"><a href="https://agora.xtec.cat/iesconselldecent/" target="_blank"><img src="https://signatura-centre.github.io/signatura/web.png" alt="Web" width="22" height="22" border="0" style="display:block;"></a></td><td width="28" align="left"><a href="https://t.me/iesconselldecent" target="_blank"><img src="https://signatura-centre.github.io/signatura/telegram.png" alt="Telegram" width="22" height="22" border="0" style="display:block;"></a></td><td width="28" align="left"><a href="https://www.instagram.com/iesconselldecent/" target="_blank"><img src="https://signatura-centre.github.io/signatura/instagram.png" alt="Instagram" width="22" height="22" border="0" style="display:block;"></a></td></tr></table></td></tr></table>`;
     }
 
@@ -375,20 +383,32 @@
         document.getElementById('codi').textContent = html;
     }
 
-    function copiarSignatura() {
+    // Mètode antic: selecciona la previsualització i la copia (navegadors sense ClipboardItem)
+    function copiarSeleccionant() {
         const preview = document.getElementById('preview');
-        
-        // Seleccionar el contingut de la previsualització
         const range = document.createRange();
         range.selectNodeContents(preview);
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        
-        // Copiar al portapapers
         document.execCommand('copy');
         selection.removeAllRanges();
-        
+    }
+
+    async function copiarSignatura() {
+        const preview = document.getElementById('preview');
+
+        // Copia la signatura amb format (text/html) perquè Gmail la mantingui
+        try {
+            if (!window.ClipboardItem || !navigator.clipboard) throw new Error('sense ClipboardItem');
+            await navigator.clipboard.write([new ClipboardItem({
+                'text/html': new Blob([preview.innerHTML], { type: 'text/html' }),
+                'text/plain': new Blob([preview.innerText], { type: 'text/plain' })
+            })]);
+        } catch (e) {
+            copiarSeleccionant();
+        }
+
         // Mostrar feedback
         const feedback = document.getElementById('feedback');
         feedback.textContent = '✅ Signatura copiada! Ara enganxa-la a Gmail';
@@ -405,7 +425,19 @@
         const checkIcon = document.getElementById('icon-check');
         const button = document.querySelector('.copy-icon');
         
-        navigator.clipboard.writeText(codi).then(() => {
+        const escriure = navigator.clipboard
+            ? navigator.clipboard.writeText(codi)
+            : Promise.reject(new Error('sense clipboard'));
+
+        escriure.catch(() => {
+            // Alternativa: copiar des d'un textarea temporal
+            const area = document.createElement('textarea');
+            area.value = codi;
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand('copy');
+            area.remove();
+        }).then(() => {
             // Canviar icona
             copyIcon.classList.add('hidden');
             checkIcon.classList.remove('hidden');
